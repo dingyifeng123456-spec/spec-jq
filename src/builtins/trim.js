@@ -1,16 +1,20 @@
-// L51-trim: the builtins trim, ltrim and rtrim, over jq's whitespace set. Its row is in DESIGN.md "Leaves". The
-// seed's stub: everything it registers throws this leaf's not-implemented JqError; the leaf's pull request replaces
-// it whole.
+// L51-trim: jq uses the Unicode White_Space property, including U+0085.
 
-import { notImplemented } from '../core/errors.js';
+import { JqError } from '../core/errors.js';
 import { defineBuiltin } from '../core/registry.js';
 
-const LEAF = 'L51-trim';
-// A gen-form stub: it raises on its first step, before any argument runs, so no case passes on it vacuously.
-function* stub() {
-  yield notImplemented(LEAF);
+const SPACE = '[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]';
+const LEFT = new RegExp(`^${SPACE}+`, 'u');
+const RIGHT = new RegExp(`${SPACE}+$`, 'u');
+
+function trim(input, left, right) {
+  if (typeof input !== 'string') throw new JqError('trim input must be a string');
+  let result = input;
+  if (left) result = result.replace(LEFT, '');
+  if (right) result = result.replace(RIGHT, '');
+  return result;
 }
 
-defineBuiltin({ name: 'trim', arity: 0, gen: stub });
-defineBuiltin({ name: 'ltrim', arity: 0, gen: stub });
-defineBuiltin({ name: 'rtrim', arity: 0, gen: stub });
+defineBuiltin({ name: 'trim', arity: 0, fn: (input) => trim(input, true, true) });
+defineBuiltin({ name: 'ltrim', arity: 0, fn: (input) => trim(input, true, false) });
+defineBuiltin({ name: 'rtrim', arity: 0, fn: (input) => trim(input, false, true) });
