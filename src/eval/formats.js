@@ -1,22 +1,40 @@
-// L57-formats: `@name`, `@name "...\(e)..."`, the builtin format(f), and the formats @text, @json, @html, @uri and
-// @urid. Its row is in DESIGN.md "Leaves". The seed's stub: everything it registers throws this leaf's
-// not-implemented JqError; the leaf's pull request replaces it whole.
+// L57-formats: bare formats, format(name), and formatted interpolation.
 
-import { notImplemented } from '../core/errors.js';
-import { defineBuiltin, defineFormat, defineNode, defineSyntax } from '../core/registry.js';
+import { dump } from '../core/dump.js';
+import { JqError } from '../core/errors.js';
+import { typeError } from '../core/messages.js';
+import { defineBuiltin, defineFormat, defineNode, defineSyntax, formatOf } from '../core/registry.js';
+import { parseTemplate, renderText } from './basics.js';
 
-const LEAF = 'L57-formats';
-const raise = () => notImplemented(LEAF);
-// A gen-form stub: it raises on its first step, before any argument runs, so no case passes on it vacuously.
-function* stub() {
-  yield notImplemented(LEAF);
+const HTML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&apos;', '"': '&quot;' };
+
+function formatValue(input, name) {
+  if (typeof name !== 'string') throw typeError(name, 'is not a valid format');
+  const format = formatOf(name);
+  if (format === undefined) throw new JqError(`${name} is not a valid format`);
+  return format(input);
 }
 
-defineSyntax('prefix', 'format', raise);
-defineNode('Format', raise);
-defineBuiltin({ name: 'format', arity: 1, gen: stub });
-defineFormat('text', raise);
-defineFormat('json', raise);
-defineFormat('html', raise);
-defineFormat('uri', raise);
-defineFormat('urid', raise);
+function decodeUri(input) {
+  const text = renderText(input);
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    throw typeError(text, 'is not a valid uri encoding');
+  }
+}
+
+function parseFormat(p, token) {
+  const format = { kind: 'Format', name: token.value };
+  if (!p.at('string')) return format;
+  return parseTemplate(p, p.next(), (node) => ({ kind: 'Pipe', left: node, right: format }));
+}
+
+defineSyntax('prefix', 'format', parseFormat);
+defineNode('Format', (node, input) => [formatValue(input, node.name)]);
+defineBuiltin({ name: 'format', arity: 1, fn: formatValue });
+defineFormat('text', renderText);
+defineFormat('json', dump);
+defineFormat('html', (input) => renderText(input).replace(/[&<>'"]/g, (ch) => HTML[ch]));
+defineFormat('uri', (input) => encodeURIComponent(renderText(input)).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`));
+defineFormat('urid', decodeUri);
