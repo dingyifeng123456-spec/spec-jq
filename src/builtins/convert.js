@@ -1,17 +1,30 @@
-// L48-convert: the builtins tostring, tojson, tonumber and toboolean. Its row is in DESIGN.md "Leaves". The seed's
-// stub: everything it registers throws this leaf's not-implemented JqError; the leaf's pull request replaces it
-// whole.
+// L48-convert: jq's text, number and boolean conversions.
 
-import { notImplemented } from '../core/errors.js';
+import { dump } from '../core/dump.js';
+import { typeError } from '../core/messages.js';
 import { defineBuiltin } from '../core/registry.js';
 
-const LEAF = 'L48-convert';
-// A gen-form stub: it raises on its first step, before any argument runs, so no case passes on it vacuously.
-function* stub() {
-  yield notImplemented(LEAF);
+const NUMBER_TEXT = /^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|infinity|inf|nan)$/i;
+
+function toNumber(input) {
+  if (typeof input === 'number') return input;
+  if (typeof input === 'string' && NUMBER_TEXT.test(input)) {
+    const text = input;
+    if (/^[+-]?(?:inf|Infinity)$/i.test(text)) return text[0] === '-' ? -Infinity : Infinity;
+    if (/^[+-]?nan$/i.test(text)) return NaN;
+    return Number(text);
+  }
+  throw typeError(input, 'cannot be parsed as a number');
 }
 
-defineBuiltin({ name: 'tostring', arity: 0, gen: stub });
-defineBuiltin({ name: 'tojson', arity: 0, gen: stub });
-defineBuiltin({ name: 'tonumber', arity: 0, gen: stub });
-defineBuiltin({ name: 'toboolean', arity: 0, gen: stub });
+function toBoolean(input) {
+  if (typeof input === 'boolean') return input;
+  if (input === 'true') return true;
+  if (input === 'false') return false;
+  throw typeError(input, 'cannot be parsed as a boolean');
+}
+
+defineBuiltin({ name: 'tostring', arity: 0, fn: (input) => typeof input === 'string' ? input : dump(input) });
+defineBuiltin({ name: 'tojson', arity: 0, fn: dump });
+defineBuiltin({ name: 'tonumber', arity: 0, fn: toNumber });
+defineBuiltin({ name: 'toboolean', arity: 0, fn: toBoolean });
